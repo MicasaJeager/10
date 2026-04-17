@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mirage Bazaar | SHARD Hunters</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;700;800&family=Syne:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="atmosphere">
+      <div class="halo halo-a"></div>
+      <div class="halo halo-b"></div>
+      <div class="halo halo-c"></div>
+      <div class="grid-noise"></div>
+    </div>
+
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="tag">Localhost Web3 Arena</p>
+          <h1>Mirage Bazaar</h1>
+          <p class="subtitle">Harvest SHARD, clear quests, and trade in a live local exchange.</p>
+        </div>
+        <div class="topbar-actions">
+          <div id="chainBadge" class="badge warn">Chain: test mode off</div>
+          <button id="connectBtn" class="btn btn-primary">Start Internal Test</button>
+          <button id="connectMetaMaskBtn" class="btn btn-secondary">Connect MetaMask Test</button>
+        </div>
+      </header>
+
+      <section class="dashboard">
+        <article class="card stat">
+          <p>Wallet</p>
+          <h3 id="walletAddress">-</h3>
+        </article>
+        <article class="card stat">
+          <p>SHARD Balance</p>
+          <h3 id="shardBalance">0</h3>
+        </article>
+        <article class="card stat">
+          <p>Harvest Count</p>
+          <h3 id="harvestCount">0</h3>
+        </article>
+        <article class="card stat">
+          <p>Total Collected</p>
+          <h3 id="totalCollected">0</h3>
+        </article>
+        <article class="card stat">
+          <p>Buy Volume</p>
+          <h3 id="buyVolume">0</h3>
+        </article>
+        <article class="card stat">
+          <p>Sell Volume</p>
+          <h3 id="sellVolume">0</h3>
+        </article>
+        <article class="card stat">
+          <p>Current Streak</p>
+          <h3 id="streakValue">0</h3>
+        </article>
+        <article class="card stat">
+          <p>Next Harvest</p>
+          <h3 id="nextHarvestAt">-</h3>
+        </article>
+      </section>
+
+      <section class="grid-2">
+        <article class="card harvest">
+          <h2>Shard Harvest Gate</h2>
+          <p>
+            Every harvest mints randomized SHARD with streak bonus. The in-game action fee is
+            forwarded to treasury, while blockchain gas is paid to the network.
+          </p>
+          <div class="inline-meta">
+            <span id="harvestFeeInfo">Harvest Fee: -</span>
+            <span id="claimFeeInfo">Quest Claim Fee: -</span>
+            <span id="cooldownInfo">Cooldown: -</span>
+          </div>
+          <button id="harvestBtn" class="btn btn-accent">Harvest Now</button>
+        </article>
+
+        <article class="card exchange">
+          <h2>Star Exchange (Localhost)</h2>
+          <p>
+            Buy and sell SHARD directly against the local ETH liquidity pool. Buy and sell rates are
+            intentionally spread for market pressure.
+          </p>
+          <div class="inline-meta">
+            <span id="buyRateInfo">Buy Rate: -</span>
+            <span id="sellRateInfo">Sell Rate: -</span>
+            <span id="buyFeeInfo">Buy Fee: -</span>
+            <span id="sellFeeInfo">Sell Fee: -</span>
+          </div>
+          <div class="trade-box">
+            <div class="field">
+              <label for="buyEthInput">Buy SHARD with ETH</label>
+              <input id="buyEthInput" type="number" min="0" step="0.001" placeholder="0.10" />
+            </div>
+            <button id="buyBtn" class="btn btn-primary">Buy SHARD</button>
+          </div>
+          <div class="trade-box">
+            <div class="field">
+              <label for="sellTokenInput">Sell SHARD for ETH</label>
+              <input id="sellTokenInput" type="number" min="0" step="1" placeholder="120" />
+            </div>
+            <button id="sellBtn" class="btn btn-secondary">Sell SHARD</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="card quest-card">
+        <div class="quest-head">
+          <h2>Mission Constellation</h2>
+          <p>Each quest can be claimed once per wallet.</p>
+        </div>
+        <div id="questList" class="quest-list"></div>
+      </section>
+
+      <section class="card log-card">
+        <div class="quest-head">
+          <h2>Activity Feed</h2>
+          <p id="statusText">Start Internal Test or Connect MetaMask Test.</p>
+        </div>
+        <div id="logArea" class="log-area"></div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.2/dist/ethers.umd.min.js"></script>
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>

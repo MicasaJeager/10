@@ -1,0 +1,20 @@
+{
+  "name": "mirage-bazaar-50ball",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unique localhost Web3 game with token harvesting, quests, local exchange and fee economy.",
+  "scripts": {
+    "node": "hardhat node",
+    "compile": "cross-env HARDHAT_USE_SOLCJS=true hardhat compile",
+    "deploy:local": "cross-env HARDHAT_USE_SOLCJS=true hardhat run scripts/deploy.js --network localhost",
+    "deploy:hardhat": "cross-env HARDHAT_USE_SOLCJS=true hardhat run scripts/deploy.js",
+    "test": "cross-env HARDHAT_USE_SOLCJS=true hardhat test",
+    "frontend": "node scripts/serve-frontend.js"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "^5.1.0",
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "cross-env": "^7.0.3",
+    "hardhat": "^2.23.0"
+  }
+}
