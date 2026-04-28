@@ -260,7 +260,8 @@ label {
   font-size: 0.83rem;
 }
 
-input {
+input,
+select {
   width: 100%;
   border-radius: 10px;
   border: 1px solid var(--line);
@@ -271,9 +272,71 @@ input {
   outline: none;
 }
 
-input:focus {
+input:focus,
+select:focus {
   border-color: rgba(255, 196, 57, 0.7);
   box-shadow: 0 0 0 4px rgba(255, 196, 57, 0.15);
+}
+
+.word-rift {
+  margin-bottom: 14px;
+}
+
+.word-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.card-lite {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.word-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.word-box h3 {
+  margin: 8px 0;
+  font-family: "Syne", sans-serif;
+  font-size: clamp(1.2rem, 2.6vw, 1.6rem);
+}
+
+.word-reward {
+  margin: 4px 0 10px;
+  color: #ffd28f;
+  font-size: 0.9rem;
+}
+
+.word-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.word-actions .btn {
+  flex: 1;
+  min-width: 160px;
+}
+
+.word-score-title {
+  margin: 0 0 10px;
+}
+
+.word-score-list p {
+  margin: 0 0 8px;
+  color: #dbf4e5;
+}
+
+.word-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
 }
 
 .quest-card,
@@ -373,6 +436,10 @@ input:focus {
   }
 
   .grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .word-grid {
     grid-template-columns: 1fr;
   }
 }

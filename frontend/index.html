@@ -25,7 +25,10 @@
         <div>
           <p class="tag">Localhost Web3 Arena</p>
           <h1>Mirage Bazaar</h1>
-          <p class="subtitle">Harvest SHARD, clear quests, and trade in a live local exchange.</p>
+          <p class="subtitle">
+            Harvest SHARD, solve on-chain word challenges, clear quests, and trade in a live local
+            exchange.
+          </p>
         </div>
         <div class="topbar-actions">
           <div id="chainBadge" class="badge warn">Chain: test mode off</div>
@@ -111,6 +114,52 @@
             <button id="sellBtn" class="btn btn-secondary">Sell SHARD</button>
           </div>
         </article>
+      </section>
+
+      <section class="card word-rift">
+        <div class="quest-head">
+          <h2>Word Rift (On-Chain)</h2>
+          <p>Uzbek prompt chiqadi, inglizcha javobingiz blockchain orqali tekshiriladi.</p>
+        </div>
+        <div class="inline-meta">
+          <span id="wordFeeInfo">Word Fee: -</span>
+          <span id="wordCooldownInfo">Word Cooldown: -</span>
+          <span id="wordNextInfo">Next Word Attempt: -</span>
+        </div>
+        <div class="word-grid">
+          <article class="word-box card-lite">
+            <div class="field">
+              <label for="wordLevelSelect">Word Level</label>
+              <select id="wordLevelSelect">
+                <option value="all">A1 + A2</option>
+                <option value="A1">A1</option>
+                <option value="A2">A2</option>
+              </select>
+            </div>
+            <p class="word-label">Uzbek Prompt</p>
+            <h3 id="wordPromptValue">Connect wallet to begin.</h3>
+            <p id="wordRewardInfo" class="word-reward">Reward: -</p>
+            <div class="field">
+              <label for="wordAnswerInput">English Answer (lowercase)</label>
+              <input id="wordAnswerInput" type="text" placeholder="type answer..." />
+            </div>
+            <div class="word-actions">
+              <button id="wordSubmitBtn" class="btn btn-accent">Submit Word Answer</button>
+              <button id="wordNextBtn" class="btn btn-secondary">Shuffle Prompt</button>
+            </div>
+          </article>
+          <article class="word-box card-lite">
+            <h3 class="word-score-title">Word Score</h3>
+            <div class="word-score-list">
+              <p id="wordAttemptsValue">Attempts: 0</p>
+              <p id="wordCorrectValue">Correct: 0</p>
+              <p id="wordAccuracyValue">Accuracy: 0%</p>
+            </div>
+            <p class="word-hint">
+              Har bir javob tranzaksiya hisoblanadi. To'g'ri javob bo'lsa SHARD mint bo'ladi.
+            </p>
+          </article>
+        </div>
       </section>
 
       <section class="card quest-card">

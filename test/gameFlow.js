@@ -1,6 +1,14 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
+function normalizeWordAnswer(answer) {
+  return answer.toLowerCase().trim().replace(/\s+/g, " ").replace(/^to\s+/, "");
+}
+
+function wordHash(answer) {
+  return ethers.keccak256(ethers.toUtf8Bytes(normalizeWordAnswer(answer)));
+}
+
 describe("Mirage Bazaar flow", function () {
   async function deployStack() {
     const [owner, treasury, player] = await ethers.getSigners();
@@ -43,6 +51,15 @@ describe("Mirage Bazaar flow", function () {
     ).wait();
     await (
       await game.addQuest("Market Scout", 2, ethers.parseUnits("500", 18), ethers.parseUnits("120", 18), true)
+    ).wait();
+    await (
+      await game.addWordChallenge(
+        "salom",
+        [wordHash("hello"), wordHash("hi")],
+        ethers.parseUnits("15", 18),
+        1,
+        true
+      )
     ).wait();
 
     return { owner, treasury, player, token, game, exchange };
@@ -100,5 +117,24 @@ describe("Mirage Bazaar flow", function () {
     await expect(game.connect(player).claimQuest(2, { value: claimFee })).to.be.revertedWith(
       "Game: already claimed"
     );
+  });
+
+  it("word challenge pays reward on correct answer and tracks progress", async function () {
+    const { treasury, player, token, game } = await deployStack();
+    const wordFee = await game.wordAnswerFeeWei();
+
+    const beforeTreasury = await ethers.provider.getBalance(treasury.address);
+    await expect(game.connect(player).submitWordAnswer(0, "hello", { value: wordFee })).to.emit(
+      game,
+      "WordAnswered"
+    );
+
+    const progress = await game.getWordProgress(player.address);
+    const afterTreasury = await ethers.provider.getBalance(treasury.address);
+
+    expect(afterTreasury - beforeTreasury).to.equal(wordFee);
+    expect(progress[0]).to.equal(1n);
+    expect(progress[1]).to.equal(1n);
+    expect(await token.balanceOf(player.address)).to.equal(ethers.parseUnits("15", 18));
   });
 });

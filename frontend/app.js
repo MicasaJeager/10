@@ -12,7 +12,11 @@ const state = {
   exchange: null,
   refreshTimer: null,
   txInFlight: false,
-  connectionMode: null
+  connectionMode: null,
+  wordChallenges: [],
+  wordCurrentChallenge: null,
+  wordLevelFilter: "all",
+  wordNextAnswerAt: 0
 };
 
 const metricNames = {
@@ -20,7 +24,9 @@ const metricNames = {
   1: "Total Collected",
   2: "Buy Volume",
   3: "Sell Volume",
-  4: "Streak"
+  4: "Streak",
+  5: "Word Correct",
+  6: "Word Attempts"
 };
 
 const connectBtn = document.getElementById("connectBtn");
@@ -28,9 +34,13 @@ const connectMetaMaskBtn = document.getElementById("connectMetaMaskBtn");
 const harvestBtn = document.getElementById("harvestBtn");
 const buyBtn = document.getElementById("buyBtn");
 const sellBtn = document.getElementById("sellBtn");
+const wordSubmitBtn = document.getElementById("wordSubmitBtn");
+const wordNextBtn = document.getElementById("wordNextBtn");
 
 const buyInput = document.getElementById("buyEthInput");
 const sellInput = document.getElementById("sellTokenInput");
+const wordAnswerInput = document.getElementById("wordAnswerInput");
+const wordLevelSelect = document.getElementById("wordLevelSelect");
 
 const statusText = document.getElementById("statusText");
 const logArea = document.getElementById("logArea");
@@ -53,6 +63,15 @@ const buyFeeInfoEl = document.getElementById("buyFeeInfo");
 const sellFeeInfoEl = document.getElementById("sellFeeInfo");
 const questListEl = document.getElementById("questList");
 const chainBadgeEl = document.getElementById("chainBadge");
+
+const wordFeeInfoEl = document.getElementById("wordFeeInfo");
+const wordCooldownInfoEl = document.getElementById("wordCooldownInfo");
+const wordNextInfoEl = document.getElementById("wordNextInfo");
+const wordPromptValueEl = document.getElementById("wordPromptValue");
+const wordRewardInfoEl = document.getElementById("wordRewardInfo");
+const wordAttemptsValueEl = document.getElementById("wordAttemptsValue");
+const wordCorrectValueEl = document.getElementById("wordCorrectValue");
+const wordAccuracyValueEl = document.getElementById("wordAccuracyValue");
 
 function logLine(message) {
   const line = document.createElement("div");
@@ -81,8 +100,12 @@ function formatCount(amount) {
   return Number(amount).toLocaleString();
 }
 
+function normalizeWordAnswer(answer) {
+  return answer.toLowerCase().trim().replace(/\s+/g, " ").replace(/^to\s+/, "");
+}
+
 function isCountMetric(metricId) {
-  return metricId === 0 || metricId === 4;
+  return metricId === 0 || metricId === 4 || metricId === 5 || metricId === 6;
 }
 
 function formatMetric(metricId, amount) {
@@ -99,15 +122,43 @@ function formatEth(amount) {
   });
 }
 
-function formatEta(nextHarvestUnix) {
+function formatEta(nextUnix) {
   const now = Math.floor(Date.now() / 1000);
-  if (nextHarvestUnix <= now || nextHarvestUnix === 0) {
+  if (nextUnix <= now || nextUnix === 0) {
     return "Ready";
   }
-  const delta = nextHarvestUnix - now;
+  const delta = nextUnix - now;
   const m = Math.floor(delta / 60);
   const s = delta % 60;
   return `${m}m ${s}s`;
+}
+
+function labelFromWordLevel(levelCode) {
+  if (levelCode === 1) return "A1";
+  if (levelCode === 2) return "A2";
+  return "A1";
+}
+
+function getWordPool() {
+  return state.wordChallenges.filter((challenge) => {
+    if (!challenge.active) return false;
+    if (state.wordLevelFilter === "all") return true;
+    return challenge.levelLabel === state.wordLevelFilter;
+  });
+}
+
+function updateWordControls() {
+  const hasAccount = Boolean(state.account);
+  const hasCurrent = Boolean(state.wordCurrentChallenge);
+  const hasChallenges = getWordPool().length > 0;
+  const cooldownReady =
+    state.wordNextAnswerAt === 0 || Math.floor(Date.now() / 1000) >= state.wordNextAnswerAt;
+  const disabled = state.txInFlight || !hasAccount;
+
+  wordLevelSelect.disabled = disabled || state.wordChallenges.length === 0;
+  wordAnswerInput.disabled = disabled || !hasCurrent || !cooldownReady;
+  wordSubmitBtn.disabled = disabled || !hasCurrent || !cooldownReady;
+  wordNextBtn.disabled = disabled || !hasChallenges;
 }
 
 function setBusy(busy) {
@@ -117,6 +168,44 @@ function setBusy(busy) {
   harvestBtn.disabled = busy || !state.account;
   buyBtn.disabled = busy || !state.account;
   sellBtn.disabled = busy || !state.account;
+  updateWordControls();
+}
+
+function setWordPrompt(challenge) {
+  if (!challenge) {
+    state.wordCurrentChallenge = null;
+    wordPromptValueEl.textContent = state.account
+      ? "No active prompt for this level."
+      : "Connect wallet to begin.";
+    wordRewardInfoEl.textContent = "Reward: -";
+    updateWordControls();
+    return;
+  }
+
+  state.wordCurrentChallenge = challenge;
+  wordPromptValueEl.textContent = challenge.promptUz;
+  wordRewardInfoEl.textContent = `Reward: ${formatToken(challenge.reward)} SHARD (${challenge.levelLabel})`;
+  wordAnswerInput.value = "";
+  updateWordControls();
+}
+
+function pickNextWordChallenge() {
+  const pool = getWordPool();
+  if (pool.length === 0) {
+    setWordPrompt(null);
+    return;
+  }
+
+  let selected = pool[Math.floor(Math.random() * pool.length)];
+  if (
+    pool.length > 1 &&
+    state.wordCurrentChallenge &&
+    selected.id === state.wordCurrentChallenge.id
+  ) {
+    selected = pool[(pool.findIndex((item) => item.id === selected.id) + 1) % pool.length];
+  }
+
+  setWordPrompt(selected);
 }
 
 async function loadConfig() {
@@ -137,6 +226,14 @@ function resetUI() {
   streakValueEl.textContent = "0";
   nextHarvestAtEl.textContent = "-";
   questListEl.innerHTML = "";
+  wordAttemptsValueEl.textContent = "Attempts: 0";
+  wordCorrectValueEl.textContent = "Correct: 0";
+  wordAccuracyValueEl.textContent = "Accuracy: 0%";
+  wordNextInfoEl.textContent = "Next Word Attempt: -";
+  state.wordNextAnswerAt = 0;
+  wordFeeInfoEl.textContent = "Word Fee: -";
+  wordCooldownInfoEl.textContent = "Word Cooldown: -";
+  setWordPrompt(null);
 }
 
 async function connectTestSession() {
@@ -249,16 +346,41 @@ function startRefreshLoop() {
   state.refreshTimer = setInterval(refreshAll, 9000);
 }
 
+async function loadWordChallenges() {
+  const count = Number(await state.game.wordChallengeCount());
+  const fetched = await Promise.all(
+    [...Array(count).keys()].map(async (index) => {
+      const raw = await state.game.getWordChallenge(index);
+      const levelCode = Number(raw[3]);
+      return {
+        id: index,
+        promptUz: raw[0],
+        reward: raw[1],
+        active: raw[2],
+        levelCode,
+        levelLabel: labelFromWordLevel(levelCode)
+      };
+    })
+  );
+
+  state.wordChallenges = fetched;
+  pickNextWordChallenge();
+  updateWordControls();
+}
+
 async function refreshEconomyInfo() {
-  const [actionFee, claimFee, cooldown, buyRate, sellRate, buyFee, sellFeeBps] = await Promise.all([
-    state.game.actionFeeWei(),
-    state.game.questClaimFeeWei(),
-    state.game.harvestCooldown(),
-    state.exchange.buyRatePerEth(),
-    state.exchange.sellRatePerEth(),
-    state.exchange.buyFeeWei(),
-    state.exchange.sellFeeBps()
-  ]);
+  const [actionFee, claimFee, cooldown, buyRate, sellRate, buyFee, sellFeeBps, wordFee, wordCd] =
+    await Promise.all([
+      state.game.actionFeeWei(),
+      state.game.questClaimFeeWei(),
+      state.game.harvestCooldown(),
+      state.exchange.buyRatePerEth(),
+      state.exchange.sellRatePerEth(),
+      state.exchange.buyFeeWei(),
+      state.exchange.sellFeeBps(),
+      state.game.wordAnswerFeeWei(),
+      state.game.wordCooldown()
+    ]);
 
   harvestFeeInfoEl.textContent = `Harvest Fee: ${formatEth(actionFee)} ETH`;
   claimFeeInfoEl.textContent = `Quest Claim Fee: ${formatEth(claimFee)} ETH`;
@@ -267,6 +389,8 @@ async function refreshEconomyInfo() {
   sellRateInfoEl.textContent = `Sell Rate: ${formatToken(sellRate)} SHARD / ETH`;
   buyFeeInfoEl.textContent = `Buy Fee: ${formatEth(buyFee)} ETH`;
   sellFeeInfoEl.textContent = `Sell Fee: ${(Number(sellFeeBps) / 100).toFixed(2)}%`;
+  wordFeeInfoEl.textContent = `Word Fee: ${formatEth(wordFee)} ETH`;
+  wordCooldownInfoEl.textContent = `Word Cooldown: ${wordCd}s`;
 }
 
 async function refreshPlayerInfo() {
@@ -285,6 +409,22 @@ async function refreshPlayerInfo() {
   nextHarvestAtEl.textContent = formatEta(Number(snap[6]));
 }
 
+async function refreshWordProgress() {
+  if (!state.account) return;
+  const raw = await state.game.getWordProgress(state.account);
+  const attempts = Number(raw[0]);
+  const correct = Number(raw[1]);
+  const accuracy = attempts === 0 ? 0 : Math.round((correct * 100) / attempts);
+  const nextAnswerAt = Number(raw[3]);
+  state.wordNextAnswerAt = nextAnswerAt;
+
+  wordAttemptsValueEl.textContent = `Attempts: ${formatCount(raw[0])}`;
+  wordCorrectValueEl.textContent = `Correct: ${formatCount(raw[1])}`;
+  wordAccuracyValueEl.textContent = `Accuracy: ${accuracy}%`;
+  wordNextInfoEl.textContent = `Next Word Attempt: ${formatEta(nextAnswerAt)}`;
+  updateWordControls();
+}
+
 function buildQuestCard(questId, data) {
   const card = document.createElement("article");
   card.className = "quest-item";
@@ -292,8 +432,9 @@ function buildQuestCard(questId, data) {
   const title = document.createElement("h4");
   title.textContent = data.name;
 
+  const metricName = metricNames[data.metric] || `Metric #${data.metric}`;
   const metric = document.createElement("p");
-  metric.textContent = `${metricNames[data.metric]}: ${formatMetric(data.metric, data.progress)} / ${formatMetric(
+  metric.textContent = `${metricName}: ${formatMetric(data.metric, data.progress)} / ${formatMetric(
     data.metric,
     data.target
   )}`;
@@ -349,7 +490,7 @@ async function refreshQuests() {
 async function refreshAll() {
   if (!state.account) return;
   try {
-    await Promise.all([refreshEconomyInfo(), refreshPlayerInfo()]);
+    await Promise.all([refreshEconomyInfo(), refreshPlayerInfo(), refreshWordProgress()]);
     await refreshQuests();
   } catch (error) {
     setStatus(error.shortMessage || error.message);
@@ -435,6 +576,60 @@ async function claimQuest(questId) {
   }
 }
 
+async function submitWordAnswer() {
+  if (!state.wordCurrentChallenge) {
+    throw new Error("No active word prompt.");
+  }
+  if (state.wordNextAnswerAt > Math.floor(Date.now() / 1000)) {
+    throw new Error(`Word cooldown active: ${formatEta(state.wordNextAnswerAt)}`);
+  }
+  const raw = wordAnswerInput.value.trim();
+  if (!raw) {
+    throw new Error("Enter English answer.");
+  }
+  const normalized = normalizeWordAnswer(raw);
+  const fee = await state.game.wordAnswerFeeWei();
+
+  setBusy(true);
+  try {
+    setStatus("Word answer transaction sent...");
+    const tx = await state.game.submitWordAnswer(state.wordCurrentChallenge.id, normalized, {
+      value: fee
+    });
+    const receipt = await tx.wait();
+
+    let resolvedCorrect = false;
+    let reward = 0n;
+    for (const log of receipt.logs) {
+      try {
+        const parsed = state.game.interface.parseLog(log);
+        if (parsed && parsed.name === "WordAnswered") {
+          resolvedCorrect = parsed.args[2];
+          reward = parsed.args[3];
+          break;
+        }
+      } catch (_ignored) {
+        // Ignore logs from other contracts.
+      }
+    }
+
+    if (resolvedCorrect) {
+      setStatus(`Correct answer! +${formatToken(reward)} SHARD minted.`);
+      logLine(
+        `Word solved (${state.wordCurrentChallenge.levelLabel}): "${state.wordCurrentChallenge.promptUz}" (+${formatToken(reward)} SHARD)`
+      );
+    } else {
+      setStatus("Answer submitted. Not correct this time.");
+      logLine(`Word missed: "${state.wordCurrentChallenge.promptUz}"`);
+    }
+
+    pickNextWordChallenge();
+  } finally {
+    setBusy(false);
+    await refreshAll();
+  }
+}
+
 async function bootstrap() {
   resetUI();
   setBusy(false);
@@ -452,6 +647,7 @@ async function bootstrap() {
     setBusy(true);
     try {
       await connectTestSession();
+      await loadWordChallenges();
       await refreshAll();
       startRefreshLoop();
     } catch (error) {
@@ -466,6 +662,7 @@ async function bootstrap() {
     setBusy(true);
     try {
       await connectMetaMaskTestSession();
+      await loadWordChallenges();
       await refreshAll();
       startRefreshLoop();
     } catch (error) {
@@ -503,11 +700,41 @@ async function bootstrap() {
     }
   });
 
+  wordSubmitBtn.addEventListener("click", async () => {
+    try {
+      await submitWordAnswer();
+    } catch (error) {
+      setStatus(error.shortMessage || error.message);
+      logLine(error.shortMessage || error.message);
+    }
+  });
+
+  wordNextBtn.addEventListener("click", () => {
+    pickNextWordChallenge();
+  });
+
+  wordLevelSelect.addEventListener("change", () => {
+    state.wordLevelFilter = wordLevelSelect.value;
+    pickNextWordChallenge();
+  });
+
+  wordAnswerInput.addEventListener("keydown", async (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    try {
+      await submitWordAnswer();
+    } catch (error) {
+      setStatus(error.shortMessage || error.message);
+      logLine(error.shortMessage || error.message);
+    }
+  });
+
   if (window.ethereum) {
     window.ethereum.on("accountsChanged", async () => {
       if (state.connectionMode !== "metamask") return;
       try {
         await connectMetaMaskTestSession();
+        await loadWordChallenges();
         await refreshAll();
       } catch (error) {
         setStatus(error.shortMessage || error.message);

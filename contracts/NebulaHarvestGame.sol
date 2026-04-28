@@ -14,7 +14,9 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
         TotalCollected,
         BuyVolume,
         SellVolume,
-        Streak
+        Streak,
+        WordCorrectCount,
+        WordAttemptCount
     }
 
     struct Quest {
@@ -35,6 +37,14 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
         uint256 lastHarvestAt;
     }
 
+    struct WordChallenge {
+        string promptUz;
+        uint256 reward;
+        bool active;
+        uint8 level;
+        bytes32[] answerHashes;
+    }
+
     IShardMintable public immutable shardToken;
 
     address payable public treasury;
@@ -43,6 +53,8 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
     uint256 public actionFeeWei = 150000000000000;
     uint256 public questClaimFeeWei = 50000000000000;
     uint256 public harvestCooldown = 30;
+    uint256 public wordAnswerFeeWei = 50000000000000;
+    uint256 public wordCooldown = 8;
 
     uint256 public baseReward = 8 ether;
     uint256 public variableRewardCap = 17 ether;
@@ -50,8 +62,12 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
     uint256 public maxStreakBonusSteps = 7;
 
     Quest[] private quests;
+    WordChallenge[] private wordChallenges;
     mapping(address => PlayerData) private players;
     mapping(address => mapping(uint256 => bool)) public questClaimed;
+    mapping(address => uint256) public wordAttempts;
+    mapping(address => uint256) public wordCorrect;
+    mapping(address => uint256) public lastWordAnswerAt;
 
     event Harvested(
         address indexed player,
@@ -73,8 +89,32 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
         uint256 streakBonusStep,
         uint256 maxStreakBonusSteps
     );
+    event WordEconomyUpdated(uint256 wordAnswerFeeWei, uint256 wordCooldown);
     event TreasuryUpdated(address indexed treasury);
     event ExchangeUpdated(address indexed exchange);
+    event WordChallengeAdded(
+        uint256 indexed challengeId,
+        string promptUz,
+        uint8 level,
+        uint256 reward,
+        bool active,
+        uint256 answersCount
+    );
+    event WordChallengeUpdated(
+        uint256 indexed challengeId,
+        string promptUz,
+        uint8 level,
+        uint256 reward,
+        bool active,
+        uint256 answersCount
+    );
+    event WordAnswered(
+        address indexed player,
+        uint256 indexed challengeId,
+        bool correct,
+        uint256 reward,
+        uint256 paidFee
+    );
 
     modifier onlyExchange() {
         require(msg.sender == exchange, "Game: only exchange");
@@ -132,6 +172,13 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
         );
     }
 
+    function setWordEconomy(uint256 newWordAnswerFeeWei, uint256 newWordCooldown) external onlyOwner {
+        require(newWordCooldown > 0, "Game: word cooldown zero");
+        wordAnswerFeeWei = newWordAnswerFeeWei;
+        wordCooldown = newWordCooldown;
+        emit WordEconomyUpdated(newWordAnswerFeeWei, newWordCooldown);
+    }
+
     function addQuest(string calldata name, Metric metric, uint256 target, uint256 reward, bool active)
         external
         onlyOwner
@@ -161,6 +208,152 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
 
     function questCount() external view returns (uint256) {
         return quests.length;
+    }
+
+    function addWordChallenge(
+        string calldata promptUz,
+        bytes32[] calldata answerHashes,
+        uint256 reward,
+        uint8 level,
+        bool active
+    ) external onlyOwner {
+        require(bytes(promptUz).length >= 2, "Game: short prompt");
+        require(reward > 0, "Game: word reward zero");
+        require(level == 1 || level == 2, "Game: word level invalid");
+        require(answerHashes.length > 0, "Game: answer missing");
+        require(answerHashes.length <= 6, "Game: too many answers");
+
+        wordChallenges.push();
+        uint256 challengeId = wordChallenges.length - 1;
+        WordChallenge storage challenge = wordChallenges[challengeId];
+        challenge.promptUz = promptUz;
+        challenge.reward = reward;
+        challenge.active = active;
+        challenge.level = level;
+
+        for (uint256 i = 0; i < answerHashes.length; i++) {
+            require(answerHashes[i] != bytes32(0), "Game: answer hash zero");
+            challenge.answerHashes.push(answerHashes[i]);
+        }
+
+        emit WordChallengeAdded(
+            challengeId,
+            promptUz,
+            level,
+            reward,
+            active,
+            challenge.answerHashes.length
+        );
+    }
+
+    function setWordChallenge(
+        uint256 challengeId,
+        string calldata promptUz,
+        bytes32[] calldata answerHashes,
+        uint256 reward,
+        uint8 level,
+        bool active
+    ) external onlyOwner {
+        require(challengeId < wordChallenges.length, "Game: word missing");
+        require(bytes(promptUz).length >= 2, "Game: short prompt");
+        require(reward > 0, "Game: word reward zero");
+        require(level == 1 || level == 2, "Game: word level invalid");
+        require(answerHashes.length > 0, "Game: answer missing");
+        require(answerHashes.length <= 6, "Game: too many answers");
+
+        WordChallenge storage challenge = wordChallenges[challengeId];
+        challenge.promptUz = promptUz;
+        challenge.reward = reward;
+        challenge.active = active;
+        challenge.level = level;
+        delete challenge.answerHashes;
+
+        for (uint256 i = 0; i < answerHashes.length; i++) {
+            require(answerHashes[i] != bytes32(0), "Game: answer hash zero");
+            challenge.answerHashes.push(answerHashes[i]);
+        }
+
+        emit WordChallengeUpdated(
+            challengeId,
+            promptUz,
+            level,
+            reward,
+            active,
+            challenge.answerHashes.length
+        );
+    }
+
+    function wordChallengeCount() external view returns (uint256) {
+        return wordChallenges.length;
+    }
+
+    function getWordChallenge(uint256 challengeId)
+        external
+        view
+        returns (
+            string memory promptUz,
+            uint256 reward,
+            bool active,
+            uint8 level,
+            uint256 answersCount
+        )
+    {
+        require(challengeId < wordChallenges.length, "Game: word missing");
+        WordChallenge storage challenge = wordChallenges[challengeId];
+        promptUz = challenge.promptUz;
+        reward = challenge.reward;
+        active = challenge.active;
+        level = challenge.level;
+        answersCount = challenge.answerHashes.length;
+    }
+
+    function getWordProgress(address playerAddress)
+        external
+        view
+        returns (
+            uint256 attempts,
+            uint256 correct,
+            uint256 lastAnswerAt,
+            uint256 nextAnswerAt
+        )
+    {
+        attempts = wordAttempts[playerAddress];
+        correct = wordCorrect[playerAddress];
+        lastAnswerAt = lastWordAnswerAt[playerAddress];
+        nextAnswerAt = lastAnswerAt + wordCooldown;
+    }
+
+    function submitWordAnswer(uint256 challengeId, string calldata normalizedAnswer)
+        external
+        payable
+        nonReentrant
+        returns (bool isCorrect, uint256 reward)
+    {
+        require(challengeId < wordChallenges.length, "Game: word missing");
+        require(msg.value >= wordAnswerFeeWei, "Game: word fee too low");
+        require(bytes(normalizedAnswer).length > 0, "Game: answer empty");
+        require(bytes(normalizedAnswer).length <= 32, "Game: answer too long");
+        require(
+            block.timestamp >= lastWordAnswerAt[msg.sender] + wordCooldown,
+            "Game: word cooldown not finished"
+        );
+
+        WordChallenge storage challenge = wordChallenges[challengeId];
+        require(challenge.active, "Game: word inactive");
+
+        wordAttempts[msg.sender] += 1;
+        lastWordAnswerAt[msg.sender] = block.timestamp;
+
+        bytes32 answerHash = keccak256(abi.encodePacked(normalizedAnswer));
+        isCorrect = _isWordAnswerCorrect(challenge, answerHash);
+        if (isCorrect) {
+            reward = challenge.reward;
+            wordCorrect[msg.sender] += 1;
+            shardToken.mint(msg.sender, reward);
+        }
+
+        _forwardFee(msg.value);
+        emit WordAnswered(msg.sender, challengeId, isCorrect, reward, msg.value);
     }
 
     function harvest() external payable nonReentrant returns (uint256 reward) {
@@ -299,7 +492,26 @@ contract NebulaHarvestGame is Ownable, ReentrancyGuard {
         if (metric == Metric.SellVolume) {
             return player.soldVolume;
         }
+        if (metric == Metric.WordCorrectCount) {
+            return wordCorrect[playerAddress];
+        }
+        if (metric == Metric.WordAttemptCount) {
+            return wordAttempts[playerAddress];
+        }
         return player.streak;
+    }
+
+    function _isWordAnswerCorrect(WordChallenge storage challenge, bytes32 answerHash)
+        internal
+        view
+        returns (bool)
+    {
+        for (uint256 i = 0; i < challenge.answerHashes.length; i++) {
+            if (challenge.answerHashes[i] == answerHash) {
+                return true;
+            }
+        }
+        return false;
     }
 
     function _forwardFee(uint256 amount) internal {

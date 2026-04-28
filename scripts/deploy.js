@@ -2,6 +2,14 @@ const hre = require("hardhat");
 const fs = require("fs");
 const path = require("path");
 
+function normalizeWordAnswer(answer) {
+  return answer.toLowerCase().trim().replace(/\s+/g, " ").replace(/^to\s+/, "");
+}
+
+function toAnswerHash(ethers, answer) {
+  return ethers.keccak256(ethers.toUtf8Bytes(normalizeWordAnswer(answer)));
+}
+
 async function main() {
   const { ethers, artifacts } = hre;
   const [deployer, treasury] = await ethers.getSigners();
@@ -58,6 +66,49 @@ async function main() {
     await game.addQuest("Liquidity Diver", 3, ethers.parseUnits("300", 18), ethers.parseUnits("140", 18), true)
   ).wait();
   await (await game.addQuest("Streak Chaser", 4, 3, ethers.parseUnits("180", 18), true)).wait();
+
+  const wordPack = [
+    { promptUz: "salom", answers: ["hello", "hi"], level: 1, reward: "14" },
+    { promptUz: "xayr", answers: ["goodbye", "bye"], level: 1, reward: "14" },
+    { promptUz: "rahmat", answers: ["thank you", "thanks"], level: 1, reward: "14" },
+    { promptUz: "iltimos", answers: ["please"], level: 1, reward: "13" },
+    { promptUz: "kitob", answers: ["book"], level: 1, reward: "12" },
+    { promptUz: "stul", answers: ["chair"], level: 1, reward: "12" },
+    { promptUz: "eshik", answers: ["door"], level: 1, reward: "12" },
+    { promptUz: "suv", answers: ["water"], level: 1, reward: "12" },
+    { promptUz: "oila", answers: ["family"], level: 1, reward: "13" },
+    { promptUz: "do'st", answers: ["friend"], level: 1, reward: "13" },
+    { promptUz: "mushuk", answers: ["cat"], level: 1, reward: "12" },
+    { promptUz: "it", answers: ["dog"], level: 1, reward: "12" },
+    { promptUz: "muammo", answers: ["problem", "issue"], level: 2, reward: "18" },
+    { promptUz: "yechim", answers: ["solution"], level: 2, reward: "18" },
+    { promptUz: "kelajak", answers: ["future"], level: 2, reward: "18" },
+    { promptUz: "uchrashuv", answers: ["meeting"], level: 2, reward: "18" },
+    { promptUz: "loyiha", answers: ["project"], level: 2, reward: "18" },
+    { promptUz: "imkoniyat", answers: ["opportunity", "chance"], level: 2, reward: "20" },
+    { promptUz: "qaror", answers: ["decision"], level: 2, reward: "18" },
+    { promptUz: "natija", answers: ["result", "outcome"], level: 2, reward: "20" },
+    { promptUz: "qiziqarli", answers: ["interesting"], level: 2, reward: "19" },
+    { promptUz: "mustaqil", answers: ["independent"], level: 2, reward: "19" },
+    { promptUz: "madaniyat", answers: ["culture"], level: 2, reward: "18" },
+    { promptUz: "jamiyat", answers: ["society"], level: 2, reward: "18" }
+  ];
+
+  for (const item of wordPack) {
+    const hashes = [...new Set(item.answers.map((answer) => toAnswerHash(ethers, answer)))];
+    await (
+      await game.addWordChallenge(
+        item.promptUz,
+        hashes,
+        ethers.parseUnits(item.reward, 18),
+        item.level,
+        true
+      )
+    ).wait();
+  }
+
+  await (await game.addQuest("Lexicon Sprinter", 5, 5, ethers.parseUnits("220", 18), true)).wait();
+  await (await game.addQuest("Word Grinder", 6, 12, ethers.parseUnits("260", 18), true)).wait();
 
   const tokenArtifact = await artifacts.readArtifact("CosmicShardToken");
   const gameArtifact = await artifacts.readArtifact("NebulaHarvestGame");
